@@ -1,0 +1,8 @@
+# Bash scripts must keep LF line endings, even when checked out on Windows.
+# With CRLF, Linux fails with "bad interpreter" or "^M" (Workshop 2).
+*.sh text eol=lf
+
+# Docker and Compose files are read on Linux too.
+Dockerfile text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
