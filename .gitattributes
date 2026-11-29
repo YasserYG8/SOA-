@@ -6,3 +6,8 @@
 Dockerfile text eol=lf
 *.yml text eol=lf
 *.yaml text eol=lf
+
+# Files read inside Linux containers: nginx config templates and Docker ignore lists.
+*.template text eol=lf
+*.conf text eol=lf
+.dockerignore text eol=lf
