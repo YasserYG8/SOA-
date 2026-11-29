@@ -8,6 +8,16 @@ map $http_x_forwarded_proto $forwarded_proto {
     ''      $scheme;
 }
 
+# Internal status page for the Prometheus exporter (connections and request counters).
+# Port 8079 is not published by Compose: only containers on the private network can read it.
+server {
+    listen 8079;
+    access_log off;
+    location = /stub_status {
+        stub_status;
+    }
+}
+
 server {
     listen 8080;
     server_name _;
