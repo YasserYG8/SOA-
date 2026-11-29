@@ -1,0 +1,10 @@
+# Development override: publishes MySQL on localhost:3306, so the APIs can run from the IDE
+# or with "mvnw spring-boot:run" and "mvnw test" while the database runs in Docker.
+#
+#   docker compose -f compose.yaml -f compose.dev.yaml up -d mysql
+#
+# Never use it on a server: in compose.yaml, the database port stays private on purpose.
+services:
+  mysql:
+    ports:
+      - "3306:3306"

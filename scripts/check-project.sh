@@ -18,7 +18,7 @@ echo "[CHECK] CarHub"
 
 # 1. The files the project cannot work without.
 required=(
-  README.md .gitignore .gitattributes .env.example docker-compose.yml
+  README.md .gitignore .gitattributes .env.example compose.yaml compose.dev.yaml
   .github/workflows/ci.yml
   cars_proj/pom.xml users_proj/pom.xml cars-frontend/package.json cars-frontend/package-lock.json
   scripts/check-project.sh scripts/wait-healthy.sh
@@ -38,7 +38,7 @@ else
 fi
 
 # 3. The template must stay a template: every secret line is empty.
-filled=$(grep -E '^(JWT_SECRET|MAIL_PASSWORD)=.+' .env.example || true)
+filled=$(grep -E '^(JWT_SECRET|MAIL_PASSWORD|DB_PASSWORD|MYSQL_ROOT_PASSWORD)=.+' .env.example || true)
 if [[ -n "$filled" ]]; then
   fail ".env.example contains a value: $filled"
 else
@@ -76,7 +76,7 @@ fi
 
 # 7. The Compose file is valid YAML that Compose understands.
 if command -v docker >/dev/null 2>&1 && docker compose version >/dev/null 2>&1; then
-  if docker compose -f docker-compose.yml config --quiet 2>/dev/null; then
+  if docker compose -f compose.yaml -f compose.dev.yaml config --quiet 2>/dev/null; then
     ok "docker compose config"
   else
     fail "docker compose config reports an error (run it to see the message)"
