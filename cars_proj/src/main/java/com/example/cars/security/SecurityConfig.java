@@ -34,6 +34,8 @@ public class SecurityConfig {
                 .exceptionHandling(e -> e.authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/error").permitAll()
+                        // Docker, Compose and the pipeline check this without a token.
+                        .requestMatchers(HttpMethod.GET, "/health").permitAll()
                         // Reading is open to both roles.
                         .requestMatchers(HttpMethod.GET, "/api/*", "/api/brands/**", "/api/carsbrand/**",
                                 "/api/carsbymodel/**", "/brand/**").hasAnyAuthority("ADMIN", "USER")

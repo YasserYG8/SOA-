@@ -81,4 +81,12 @@ class UsersProjApplicationTests {
                 .andExpect(jsonPath("$[0].username").exists())
                 .andExpect(jsonPath("$[0].password").doesNotExist());
     }
+
+    // UP even when MAIL_USERNAME is unset, because the mail health check is turned off.
+    @Test
+    void healthIsPublicAndUp() throws Exception {
+        mvc.perform(get("/health"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("UP"));
+    }
 }
