@@ -52,6 +52,9 @@ public class SecurityConfig {
                         .requestMatchers("/login", "/register", "/verifyEmail/**", "/error").permitAll()
                         // Docker, Compose and the pipeline check this without a token.
                         .requestMatchers(HttpMethod.GET, "/health").permitAll()
+                        // Prometheus scrapes this without a token. The nginx gateway does not forward
+                        // /prometheus, so it is only reachable on the private Compose network.
+                        .requestMatchers(HttpMethod.GET, "/prometheus").permitAll()
                         .requestMatchers("/all").hasAuthority("ADMIN")
                         .anyRequest().authenticated())
                 .addFilter(new JWTAuthenticationFilter(authenticationManager, secret))

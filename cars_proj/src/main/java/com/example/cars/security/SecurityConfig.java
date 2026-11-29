@@ -39,6 +39,9 @@ public class SecurityConfig {
                         .requestMatchers("/error").permitAll()
                         // Docker, Compose and the pipeline check this without a token.
                         .requestMatchers(HttpMethod.GET, "/health").permitAll()
+                        // Prometheus scrapes this without a token. The nginx gateway does not forward
+                        // /prometheus, so it is only reachable on the private Compose network.
+                        .requestMatchers(HttpMethod.GET, "/prometheus").permitAll()
                         // Reading is open to both roles.
                         .requestMatchers(HttpMethod.GET, "/api/*", "/api/brands/**", "/api/carsbrand/**",
                                 "/api/carsbymodel/**", "/brand/**").hasAnyAuthority("ADMIN", "USER")

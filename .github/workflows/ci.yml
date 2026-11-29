@@ -132,14 +132,19 @@ jobs:
           test "$user" != "0"
 
   # End-to-end check: the real Compose stack starts healthy, and a user can log in and read
-  # the cars through the gateway, exactly as a browser does.
+  # the cars through the gateway, exactly as a browser does. The monitoring profile runs too.
   compose-smoke:
     needs: docker-build
     runs-on: ubuntu-latest
     env:
       IMAGE_TAG: ci-${{ github.sha }}
+      COMPOSE_PROFILES: monitoring
     steps:
       - uses: actions/checkout@v5
+      - name: Check the Prometheus config and alert rules
+        run: |
+          docker run --rm -v "$PWD/monitoring/prometheus:/etc/prometheus:ro" \
+            --entrypoint promtool prom/prometheus:v3.5.0 check config /etc/prometheus/prometheus.yml
       - name: Start the stack and wait until every service is healthy
         run: docker compose up -d --build --wait --wait-timeout 300
       - name: Health through the gateway
@@ -161,6 +166,26 @@ jobs:
             echo "port 3306 is reachable from the host" >&2; exit 1
           fi
           echo "3306 closed, as expected"
+      - name: Metrics stay private (the gateway does not forward /prometheus)
+        run: |
+          if curl -fsS http://localhost:8080/prometheus | grep -q jvm_memory_used_bytes; then
+            echo "metrics are reachable through the gateway" >&2; exit 1
+          fi
+          echo "/prometheus is not exposed"
+      - name: Prometheus reads every target
+        run: |
+          for i in $(seq 1 12); do
+            down=$(curl -fsS http://localhost:9090/api/v1/targets \
+              | jq -r '.data.activeTargets[] | select(.health != "up") | .labels.job')
+            [ -z "$down" ] && { echo "all targets up"; exit 0; }
+            echo "not up yet: $down"; sleep 5
+          done
+          exit 1
+      - name: Grafana has the data source and the CarHub dashboard
+        run: |
+          auth=admin:carhub-dev-grafana
+          curl -fsS -u $auth http://localhost:3000/api/datasources/uid/prometheus/health | jq -e '.status == "OK"'
+          curl -fsS -u $auth http://localhost:3000/api/dashboards/uid/carhub | jq -e '.dashboard.title == "CarHub services"'
       - name: Logs of every service (kept when a step fails)
         if: always()
         run: docker compose ps -a && docker compose logs --tail=80
