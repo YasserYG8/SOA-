@@ -1,0 +1,36 @@
+# Staging (the test environment): the same stack as compose.yaml, but every application image
+# comes from the registry, with the version in IMAGE_TAG. Nothing is built here: staging runs
+# exactly the image that the release pipeline published, and a rollback reuses an older one.
+#
+# Use it through the scripts, which add the right project name and env files:
+#   ./scripts/deploy.sh v1.0.0      deploy a version, check its health
+#   ./scripts/rollback.sh           go back to the previous healthy version
+#
+# By hand, the same command is:
+#   docker compose -p carhub-staging --env-file .env.staging --env-file .env.deploy \
+#     -f compose.yaml -f compose.staging.yaml up -d --wait
+services:
+  mysql:
+    environment:
+      # Real values are required here: no public development default on staging.
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?set MYSQL_ROOT_PASSWORD in .env.staging}
+      MYSQL_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env.staging}
+
+  cars-api:
+    image: ghcr.io/${GHCR_OWNER:-yasseryg8}/carhub-cars-api:${IMAGE_TAG:?set IMAGE_TAG, for example v1.0.0}
+    # !reset removes the build section of compose.yaml: staging must never build an image.
+    build: !reset null
+    environment:
+      SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env.staging}
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env.staging}
+
+  users-api:
+    image: ghcr.io/${GHCR_OWNER:-yasseryg8}/carhub-users-api:${IMAGE_TAG:?set IMAGE_TAG, for example v1.0.0}
+    build: !reset null
+    environment:
+      SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env.staging}
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env.staging}
+
+  frontend:
+    image: ghcr.io/${GHCR_OWNER:-yasseryg8}/carhub-frontend:${IMAGE_TAG:?set IMAGE_TAG, for example v1.0.0}
+    build: !reset null

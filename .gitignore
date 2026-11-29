@@ -28,3 +28,8 @@ screens/
 
 # Local settings and passwords
 .env
+
+# Staging settings and deployment state: real passwords and the deployed version stay local.
+.env.*
+!.env*.example
+.deploy/
