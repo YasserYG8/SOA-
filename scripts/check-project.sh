@@ -22,6 +22,9 @@ required=(
   .github/workflows/ci.yml
   cars_proj/pom.xml users_proj/pom.xml cars-frontend/package.json cars-frontend/package-lock.json
   scripts/check-project.sh scripts/wait-healthy.sh
+  cars_proj/Dockerfile cars_proj/.dockerignore
+  users_proj/Dockerfile users_proj/.dockerignore
+  cars-frontend/Dockerfile cars-frontend/.dockerignore cars-frontend/nginx/default.conf.template
 )
 for file in "${required[@]}"; do
   if [[ -f "$file" ]]; then ok "file present: $file"; else fail "file missing: $file"; fi

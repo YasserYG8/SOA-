@@ -1,0 +1,12 @@
+# Keeps the build context small and stops local files from reaching the image (Workshop 3).
+# node_modules is installed again inside the image with npm ci, from package-lock.json.
+node_modules/
+dist/
+.angular/
+.env
+.env.*
+*.log
+.vscode/
+.idea/
+Dockerfile
+.dockerignore
