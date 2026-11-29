@@ -1,0 +1,48 @@
+# Alert rules. Prometheus checks them every 10 seconds and shows them on
+# http://localhost:9090/alerts (pending, then firing once "for" has passed).
+# No Alertmanager here: nothing is emailed, the alerts are for the dashboard and the demo.
+groups:
+  - name: carhub
+    rules:
+      - alert: ServiceDown
+        expr: up{job=~"cars-api|users-api|gateway"} == 0
+        for: 30s
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $labels.job }} does not answer Prometheus"
+          description: "Check it with: docker compose ps, then docker compose logs --tail=50 {{ $labels.job }}"
+
+      - alert: HighServerErrorRate
+        # More than 5% of the requests of one API end with a 5xx status.
+        expr: |
+          sum by (application) (rate(http_server_requests_seconds_count{status=~"5.."}[2m]))
+            / sum by (application) (rate(http_server_requests_seconds_count[2m])) > 0.05
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $labels.application }}: more than 5% of requests fail with 5xx"
+
+      - alert: SlowRequests
+        # 95% of requests should answer in less than one second.
+        expr: |
+          histogram_quantile(0.95,
+            sum by (le, application) (rate(http_server_requests_seconds_bucket{uri!~"/prometheus|/health"}[5m]))
+          ) > 1
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.application }}: the 95th percentile response time is above 1 s"
+
+      - alert: JvmHeapAlmostFull
+        # Some heap pools report max = -1 (no limit); "> 0" leaves them out of the total.
+        expr: |
+          sum by (application) (jvm_memory_used_bytes{area="heap"})
+            / sum by (application) (jvm_memory_max_bytes{area="heap"} > 0) > 0.9
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.application }}: heap memory is more than 90% full"

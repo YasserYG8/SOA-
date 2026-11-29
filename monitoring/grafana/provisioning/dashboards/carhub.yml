@@ -1,0 +1,11 @@
+# Loads every dashboard JSON file from /etc/grafana/dashboards into the "CarHub" folder.
+# The files are versioned in Git: a dashboard is code, like the rest of the stack.
+apiVersion: 1
+providers:
+  - name: CarHub
+    folder: CarHub
+    type: file
+    disableDeletion: true
+    allowUiUpdates: false
+    options:
+      path: /etc/grafana/dashboards

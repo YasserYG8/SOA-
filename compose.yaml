@@ -108,6 +108,74 @@ services:
       mysql:
         condition: service_healthy
 
+  # ---------- Monitoring, only on demand: docker compose --profile monitoring up -d ----------
+  #   Grafana     http://localhost:3000   (admin / GRAFANA_ADMIN_PASSWORD)
+  #   Prometheus  http://localhost:9090   (targets, alerts)
+  # Both ports are bound to 127.0.0.1: reachable from this computer only, not from the network.
+
+  # Turns nginx's internal stub_status page into Prometheus metrics.
+  nginx-exporter:
+    image: nginx/nginx-prometheus-exporter:1.4.2
+    profiles: [monitoring]
+    restart: unless-stopped
+    command: ["--nginx.scrape-uri=http://frontend:8079/stub_status"]
+    depends_on:
+      frontend:
+        condition: service_healthy
+
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    profiles: [monitoring]
+    restart: unless-stopped
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=7d
+    volumes:
+      - ./monitoring/prometheus:/etc/prometheus:ro
+      - prometheus_data:/prometheus
+    ports:
+      - "127.0.0.1:${PROMETHEUS_PORT:-9090}:9090"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:9090/-/ready"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+    deploy:
+      resources:
+        limits:
+          memory: 256m
+
+  grafana:
+    image: grafana/grafana-oss:12.1.0
+    profiles: [monitoring]
+    restart: unless-stopped
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-carhub-dev-grafana}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      # Open the CarHub dashboard right after login.
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /etc/grafana/dashboards/carhub.json
+    volumes:
+      # Data source and dashboard are files in Git, loaded at start-up (provisioning).
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/etc/grafana/dashboards:ro
+      - grafana_data:/var/lib/grafana
+    ports:
+      - "127.0.0.1:${GRAFANA_PORT:-3000}:3000"
+    depends_on:
+      prometheus:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/api/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+    deploy:
+      resources:
+        limits:
+          memory: 256m
+
 configs:
   init_sql:
     # Runs once, on the first start: MYSQL_USER only gets one database, CarHub has two.
@@ -121,3 +189,6 @@ configs:
 volumes:
   # Named volume: it survives "docker compose down". Only "down -v" deletes it.
   mysql_data:
+  # Metric history (7 days) and Grafana's own settings.
+  prometheus_data:
+  grafana_data:

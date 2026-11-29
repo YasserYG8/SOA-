@@ -1,0 +1,29 @@
+# Prometheus reads ("scrapes") every target below every 10 seconds and keeps the numbers.
+# Targets are Compose service names: Prometheus runs on the same private network.
+global:
+  scrape_interval: 10s
+  evaluation_interval: 10s
+
+rule_files:
+  - /etc/prometheus/alerts.yml
+
+scrape_configs:
+  # Spring Boot Actuator + Micrometer: JVM, HTTP requests, database pool.
+  - job_name: cars-api
+    metrics_path: /prometheus
+    static_configs:
+      - targets: ['cars-api:8082']
+
+  - job_name: users-api
+    metrics_path: /prometheus
+    static_configs:
+      - targets: ['users-api:8081']
+
+  # nginx-prometheus-exporter turns nginx's stub_status page into metrics.
+  - job_name: gateway
+    static_configs:
+      - targets: ['nginx-exporter:9113']
+
+  - job_name: prometheus
+    static_configs:
+      - targets: ['localhost:9090']
