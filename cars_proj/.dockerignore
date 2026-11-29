@@ -1,0 +1,12 @@
+# Keeps the build context small and stops local files from reaching the image (Workshop 3).
+# Anything copied into a layer stays in the image, even if a later layer deletes it.
+target/
+.env
+.env.*
+*.log
+.idea/
+.vscode/
+*.iml
+HELP.md
+Dockerfile
+.dockerignore
