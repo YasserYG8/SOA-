@@ -16,9 +16,19 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Fast gate: if the repository itself is broken (missing file, tracked .env, CRLF script),
+  # there is no point in starting the slower jobs.
+  check-project:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Run scripts/check-project.sh
+        run: ./scripts/check-project.sh
+
   # Both APIs need a real MySQL: their tests are @SpringBootTest against the database.
   test-api:
     name: test ${{ matrix.service }} (Java ${{ matrix.java }})
+    needs: check-project
     runs-on: ubuntu-latest
     strategy:
       # Bonus "version matrix": run every combination, even when one of them fails.
@@ -61,6 +71,7 @@ jobs:
   # The frontend has no unit tests yet, so the check is a production build.
   build-frontend:
     name: build cars-frontend (Node ${{ matrix.node }})
+    needs: check-project
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
