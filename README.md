@@ -49,6 +49,7 @@ SOA/
 ├── compose.yaml                # Toute la pile : MySQL, les 2 API, la passerelle nginx (+ phpMyAdmin en profil debug)
 ├── compose.dev.yaml            # Développement : publie MySQL sur localhost:3306
 ├── scripts/                    # check-project.sh, wait-healthy.sh
+├── monitoring/                 # Prometheus (cibles, alertes) et Grafana (source de données, tableau de bord)
 ├── .github/workflows/ci.yml    # Pipeline : contrôles, tests, images, pile Compose
 ├── cars_proj/                  # API des voitures et des marques (port 8082, base cars_db)
 │   └── src/main/java/com/example/cars/
@@ -134,6 +135,31 @@ docker compose --profile debug up -d       # ajoute phpMyAdmin sur http://localh
 docker compose down                        # arrête la pile, garde les données
 ```
 
+### Supervision (Prometheus + Grafana)
+Le profil `monitoring` ajoute trois services à la pile :
+```bash
+docker compose --profile monitoring up -d --build --wait
+```
+
+| Adresse | Rôle |
+| :--- | :--- |
+| `http://localhost:3000` | **Grafana** (`admin` / `carhub-dev-grafana`, ou `GRAFANA_ADMIN_PASSWORD`) : le tableau de bord *CarHub services* s'ouvre après la connexion |
+| `http://localhost:9090` | **Prometheus** : `Status > Targets` (cibles lues toutes les 10 s) et `Alerts` |
+
+- Les deux API publient leurs métriques sur `/prometheus` (Micrometer : JVM, requêtes HTTP, pool de connexions). La passerelle ne relaie pas ce chemin : seul le réseau privé de Compose y accède.
+- `nginx-exporter` transforme la page interne `stub_status` de nginx (port 8079, non publié) en métriques.
+- Grafana et Prometheus n'écoutent que sur `127.0.0.1` : invisibles depuis le réseau.
+- Le tableau de bord et les alertes sont des fichiers versionnés (`monitoring/`), chargés au démarrage.
+
+| Alerte | Se déclenche quand |
+| :--- | :--- |
+| `ServiceDown` | une API ou la passerelle ne répond plus à Prometheus pendant 30 s |
+| `HighServerErrorRate` | plus de 5 % des requêtes d'une API finissent en 5xx pendant 1 min |
+| `SlowRequests` | le 95e centile du temps de réponse dépasse 1 s pendant 2 min |
+| `JvmHeapAlmostFull` | la mémoire heap d'une API dépasse 90 % pendant 2 min |
+
+**Démonstration** : `docker compose stop cars-api`, puis observez sur Prometheus (`Alerts`) l'alerte `ServiceDown` passer de *pending* à *firing* (environ 40 s), et la tuile *Service status* passer à **DOWN** dans Grafana. `docker compose start cars-api` la fait disparaître.
+
 ### Mode développement (API dans l'IDE)
 
 #### Étape 1 : Démarrer la base de données avec Docker
@@ -183,6 +209,7 @@ Copiez `.env.example` vers `.env` à la racine, puis remplissez-le. Git ignore c
 | `MAIL_USERNAME`, `MAIL_PASSWORD` | Compte SMTP (mot de passe d'application Gmail) | Le code de vérification s'affiche dans la console de `users_proj` |
 | `DB_USERNAME`, `DB_PASSWORD`, `MYSQL_ROOT_PASSWORD` | Comptes MySQL, lus par Compose et par les API | Valeurs de développement publiques (`carhub` / `carhub-dev-password`) |
 | `HTTP_PORT` | Port de la passerelle sur la machine | `8080` |
+| `GRAFANA_ADMIN_PASSWORD` | Mot de passe `admin` de Grafana (profil `monitoring`) | `carhub-dev-grafana` |
 
 Laissez les lignes `DB_*` en commentaire sur votre poste : une valeur vide remplacerait la valeur par défaut. MySQL ne lit ses mots de passe qu'à la création du volume.
 
