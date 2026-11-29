@@ -25,6 +25,7 @@ required=(
   cars_proj/Dockerfile cars_proj/.dockerignore
   users_proj/Dockerfile users_proj/.dockerignore
   cars-frontend/Dockerfile cars-frontend/.dockerignore cars-frontend/nginx/default.conf.template
+  cars-frontend/nginx/security-headers.conf
 )
 for file in "${required[@]}"; do
   if [[ -f "$file" ]]; then ok "file present: $file"; else fail "file missing: $file"; fi

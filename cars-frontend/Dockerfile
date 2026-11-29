@@ -23,6 +23,7 @@ ENV CARS_API_URL=http://cars-api:8082 \
     USERS_API_URL=http://users-api:8081
 
 COPY nginx/default.conf.template /etc/nginx/templates/default.conf.template
+COPY nginx/security-headers.conf /etc/nginx/snippets/security-headers.conf
 COPY --from=build /src/dist/cars-frontend/browser/ /usr/share/nginx/html/
 
 EXPOSE 8080

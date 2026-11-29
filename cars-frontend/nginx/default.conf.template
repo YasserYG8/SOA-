@@ -15,6 +15,14 @@ server {
     root /usr/share/nginx/html;
     index index.html;
 
+    # Do not print the nginx version in answers and error pages.
+    server_tokens off;
+
+    # Compress text answers: the Angular bundle is several hundred kB.
+    gzip on;
+    gzip_types text/css application/javascript application/json image/svg+xml;
+    gzip_min_length 1024;
+
     # Docker's internal DNS. Names are looked up at request time, so nginx still starts when an
     # API container is missing, and finds it again after it is recreated with a new address.
     resolver 127.0.0.11 valid=10s ipv6=off;
@@ -60,8 +68,21 @@ server {
         proxy_pass $users;
     }
 
+    # Files with a build hash in their name (main-BDTLN2YC.js) never change: a new build gives
+    # them a new name. Browsers may keep them for a year.
+    # The quotes are required: without them, nginx reads the { of {8} as the start of a block.
+    location ~ "-[A-Z0-9]{8}\.(js|css)$" {
+        include /etc/nginx/snippets/security-headers.conf;
+        add_header Cache-Control "public, max-age=31536000, immutable" always;
+        try_files $uri =404;
+    }
+
     # Angular routes (/cars, /login, ...) all load index.html, and the Angular router takes over.
+    # index.html is the only file that names the current build: browsers must check it on every
+    # visit, or they keep showing the old version after a deploy or a rollback.
     location / {
+        include /etc/nginx/snippets/security-headers.conf;
+        add_header Cache-Control "no-cache" always;
         try_files $uri $uri/ /index.html;
     }
 }
