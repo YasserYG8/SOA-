@@ -46,7 +46,10 @@ erDiagram
 
 ```text
 SOA/
-├── docker-compose.yml          # MySQL 8.4 + phpMyAdmin
+├── compose.yaml                # Toute la pile : MySQL, les 2 API, la passerelle nginx (+ phpMyAdmin en profil debug)
+├── compose.dev.yaml            # Développement : publie MySQL sur localhost:3306
+├── scripts/                    # check-project.sh, wait-healthy.sh
+├── .github/workflows/ci.yml    # Pipeline : contrôles, tests, images, pile Compose
 ├── cars_proj/                  # API des voitures et des marques (port 8082, base cars_db)
 │   └── src/main/java/com/example/cars/
 │       ├── entities/           # Car, Brand
@@ -108,15 +111,40 @@ Chaque requête doit envoyer `Authorization: Bearer <token>`.
 
 ## 5. Instructions d'Exécution
 
-### Étape 1 : Démarrer la Base de Données avec Docker
+### Démarrage en une commande (Docker)
+Dans le dossier racine `SOA`, avec Docker démarré :
+```bash
+docker compose up -d --build --wait
+```
+Ouvrez **`http://localhost:8080`**. La commande construit les 3 images, démarre MySQL, les deux API et la passerelle nginx, puis attend que chaque service soit en bonne santé.
+
+| Adresse | Rôle |
+| :--- | :--- |
+| `http://localhost:8080` | Application Angular |
+| `/api/...`, `/brand/...` | API des voitures, via la passerelle |
+| `/auth/login`, `/auth/register`, `/auth/verifyEmail/{code}` | Service des utilisateurs, via la passerelle |
+| `/health`, `/health/cars`, `/health/users` | Santé de la passerelle et de chaque API |
+
+Seule la passerelle publie un port : MySQL et les API ne sont joignables que sur le réseau privé de Compose. Les données vivent dans le volume `carhub_mysql_data`, qui survit à `docker compose down` (seul `down -v` le supprime).
+
+```bash
+docker compose ps                          # état et santé des services
+docker compose logs --tail=50 cars-api     # journaux d'un service
+docker compose --profile debug up -d       # ajoute phpMyAdmin sur http://localhost:8081
+docker compose down                        # arrête la pile, garde les données
+```
+
+### Mode développement (API dans l'IDE)
+
+#### Étape 1 : Démarrer la base de données avec Docker
 Dans le dossier racine `SOA` :
 ```bash
-docker compose up -d
+docker compose -f compose.yaml -f compose.dev.yaml up -d mysql
 ```
-- **MySQL** : `localhost:3306` (Utilisateur : `root`, sans mot de passe). Les bases `cars_db` et `users_db` sont créées automatiquement.
-- **phpMyAdmin** : `http://localhost:8080`
+- **MySQL** : `localhost:3306`, utilisateur `carhub`, mot de passe de développement `carhub-dev-password` (valeurs par défaut de `compose.yaml` et `application.properties`). Les bases `cars_db` et `users_db` sont créées au premier démarrage.
+- **phpMyAdmin** : `docker compose --profile debug up -d phpmyadmin`, puis `http://localhost:8081`
 
-### Étape 2 : Démarrer les deux services Spring Boot
+#### Étape 2 : Démarrer les deux services Spring Boot
 Dans deux terminaux, l'un dans `users_proj` et l'autre dans `cars_proj` :
 ```bash
 # Windows
@@ -128,7 +156,7 @@ sh mvnw spring-boot:run
 - **Service des utilisateurs** : `http://localhost:8081`
 - **API des voitures** : `http://localhost:8082`
 
-### Étape 3 : Démarrer le Frontend Angular
+#### Étape 3 : Démarrer le Frontend Angular
 Dans le dossier `cars-frontend` :
 ```bash
 npm install
@@ -153,9 +181,13 @@ Copiez `.env.example` vers `.env` à la racine, puis remplissez-le. Git ignore c
 | :--- | :--- | :--- |
 | `JWT_SECRET` | Clé de signature, identique dans les deux services | Clé de développement publique |
 | `MAIL_USERNAME`, `MAIL_PASSWORD` | Compte SMTP (mot de passe d'application Gmail) | Le code de vérification s'affiche dans la console de `users_proj` |
+| `DB_USERNAME`, `DB_PASSWORD`, `MYSQL_ROOT_PASSWORD` | Comptes MySQL, lus par Compose et par les API | Valeurs de développement publiques (`carhub` / `carhub-dev-password`) |
+| `HTTP_PORT` | Port de la passerelle sur la machine | `8080` |
+
+Laissez les lignes `DB_*` en commentaire sur votre poste : une valeur vide remplacerait la valeur par défaut. MySQL ne lit ses mots de passe qu'à la création du volume.
 
 ### Exécuter les tests
-MySQL doit être démarré. Dans `users_proj` ou `cars_proj` :
+MySQL doit être publié sur `localhost:3306` (`docker compose -f compose.yaml -f compose.dev.yaml up -d mysql`). Dans `users_proj` ou `cars_proj` :
 ```bash
 .\mvnw.cmd test
 ```

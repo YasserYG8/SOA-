@@ -12,19 +12,31 @@ CarHub is a course mini-project: a car showroom secured with JWT. It has three i
 | `users_proj/` | Spring Boot 3.3 / Java 21 service for login and registration | 8081 | `users_db` |
 | `cars-frontend/` | Angular 20 / Tailwind 3 app | 4200 | none |
 
-Both databases live in the same Docker MySQL 8.4 and are created on first start. phpMyAdmin takes port 8080.
+Both databases live in the same Docker MySQL 8.4 (`compose.yaml`, project name `carhub`, volume `carhub_mysql_data`) and are created on first start by an inline init script that grants them to the `carhub` user. The full stack (`docker compose up -d --build --wait`) publishes only the nginx gateway on 8080; MySQL and the APIs stay on the private network. `compose.dev.yaml` publishes MySQL on 3306 for IDE runs and local tests, and phpMyAdmin is in the `debug` profile on 8081.
+
+Each service also has a `Dockerfile` (multi-stage, non-root, `HEALTHCHECK` on `/health`). The frontend image is nginx-unprivileged and doubles as the gateway: `cars-frontend/nginx/default.conf.template` forwards `/api` and `/brand` to `cars-api` and `/auth/*` to `users-api` (prefix stripped), serves `/health`, `/health/cars` and `/health/users`, gives hashed bundles a one-year cache and `index.html` `no-cache`. The API addresses come from `CARS_API_URL`/`USERS_API_URL`, filled in at container start. A regex with `{n}` in that file must be quoted, or nginx fails to start.
 
 ## Local settings
 
-`JWT_SECRET`, `MAIL_USERNAME` and `MAIL_PASSWORD` live in a `.env` file at the repo root, which Git ignores (`.env.example` is the template). Both services import it through `spring.config.import` in `application.properties` and need a restart after a change. It is read as a properties file, so values take no quotes. Read settings through Spring properties, because `System.getenv` does not see this file.
+`JWT_SECRET`, `MAIL_USERNAME`, `MAIL_PASSWORD` and the optional `DB_USERNAME`, `DB_PASSWORD`, `MYSQL_ROOT_PASSWORD`, `HTTP_PORT` live in a `.env` file at the repo root, which Git ignores (`.env.example` is the template). Both services import it through `spring.config.import` in `application.properties` and need a restart after a change. It is read as a properties file, so values take no quotes, and an empty value (`DB_PASSWORD=`) overrides the `${DB_PASSWORD:default}` fallback instead of using it, which is why the optional lines are commented out in the template. Compose reads the same file for `${...}` substitution. Read settings through Spring properties, because `System.getenv` does not see this file. The database login defaults to `carhub` / `carhub-dev-password` in both `application.properties` and `compose.yaml`; CI overrides it to `root` with an empty password for its MySQL service container.
 
 ## Commands
 
-Start the database first. Both backends and their tests need it.
+The whole stack in Docker, from the repo root:
 
 ```bash
-docker compose up -d        # from the repo root: MySQL on 3306, phpMyAdmin on http://localhost:8080
+docker compose up -d --build --wait     # http://localhost:8080
+./scripts/check-project.sh              # repo checks, exit 0 or 1 (also the first CI job)
+./scripts/wait-healthy.sh http://localhost:8080/health/cars
 ```
+
+To run a backend from the IDE or run its tests, publish MySQL first. Both backends and their tests need it:
+
+```bash
+docker compose -f compose.yaml -f compose.dev.yaml up -d mysql    # MySQL on localhost:3306
+```
+
+CI (`.github/workflows/ci.yml`) runs on every pull request and push to `main`: `check-project` → `test-api` (both APIs, Java 21 and 23, MySQL service) and `build-frontend` (Node 20 and 22) → `docker-build` (3 images, non-root check) → `compose-smoke` (full stack, login and car list through the gateway, port 3306 closed).
 
 Each backend, from its own folder (`sh mvnw` on Linux/Mac, since `mvnw` is not marked executable):
 
