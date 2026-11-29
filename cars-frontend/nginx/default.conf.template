@@ -1,0 +1,67 @@
+# CarHub gateway: serves the Angular app and forwards API calls, so the browser talks to one
+# address only. At start-up, the nginx image replaces ${CARS_API_URL} and ${USERS_API_URL}
+# with the container's environment variables (see the Dockerfile for the defaults).
+
+# Keep the scheme the visitor used when a proxy in front (Cloudflare) already set it.
+map $http_x_forwarded_proto $forwarded_proto {
+    default $http_x_forwarded_proto;
+    ''      $scheme;
+}
+
+server {
+    listen 8080;
+    server_name _;
+
+    root /usr/share/nginx/html;
+    index index.html;
+
+    # Docker's internal DNS. Names are looked up at request time, so nginx still starts when an
+    # API container is missing, and finds it again after it is recreated with a new address.
+    resolver 127.0.0.11 valid=10s ipv6=off;
+
+    # Spring builds links and checks CORS from these headers (server.forward-headers-strategy).
+    # $http_host keeps the port the browser used, e.g. localhost:8080.
+    proxy_set_header Host              $http_host;
+    proxy_set_header X-Forwarded-Host  $http_host;
+    proxy_set_header X-Forwarded-Proto $forwarded_proto;
+    proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;
+
+    # Health of the gateway itself: used by the image HEALTHCHECK.
+    location = /health {
+        access_log off;
+        default_type application/json;
+        return 200 '{"status":"UP"}';
+    }
+
+    # Health of each API through the gateway: proves the whole path works.
+    location = /health/cars {
+        access_log off;
+        set $cars ${CARS_API_URL};
+        proxy_pass $cars/health;
+    }
+    location = /health/users {
+        access_log off;
+        set $users ${USERS_API_URL};
+        proxy_pass $users/health;
+    }
+
+    # Cars API: /api, /api/... and the Spring Data REST /brand resource.
+    # The regular expression keeps the Angular page /brands for Angular.
+    location ~ ^/(api|brand)(/|$) {
+        set $cars ${CARS_API_URL};
+        proxy_pass $cars;
+    }
+
+    # Users API under /auth/: Angular has its own /login, /register and /verifyEmail pages, so the
+    # API cannot use those paths here. /auth/login is sent to the API as /login.
+    location /auth/ {
+        set $users ${USERS_API_URL};
+        rewrite ^/auth/(.*)$ /$1 break;
+        proxy_pass $users;
+    }
+
+    # Angular routes (/cars, /login, ...) all load index.html, and the Angular router takes over.
+    location / {
+        try_files $uri $uri/ /index.html;
+    }
+}
