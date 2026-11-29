@@ -59,6 +59,10 @@ jobs:
       # mvnw is not marked executable in Git, so run it with sh.
       - name: Run the tests
         run: sh mvnw -B -ntp test
+        env:
+          # The service container above has only root, without a password.
+          SPRING_DATASOURCE_USERNAME: root
+          SPRING_DATASOURCE_PASSWORD: ''
       # if: always() keeps the report when the tests fail: that is when it is needed most.
       - name: Keep the test report
         if: always()
@@ -126,3 +130,4 @@ jobs:
           user=$(docker run --rm --entrypoint id ${{ matrix.image }}:ci-${{ github.sha }} -u)
           echo "uid in the container: $user"
           test "$user" != "0"
+
