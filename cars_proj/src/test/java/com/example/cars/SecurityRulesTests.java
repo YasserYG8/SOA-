@@ -128,4 +128,15 @@ class SecurityRulesTests {
                 .andExpect(jsonPath("$.status").value("UP"));
     }
 
+    // Behind the nginx gateway, the page and the API share one public address. The browser still
+    // sends an Origin header, and Spring must not mistake it for a cross-origin call.
+    @Test
+    void sameOriginBehindTheGatewayIsAllowed() throws Exception {
+        mvc.perform(get("/api/all").header("Authorization", user())
+                .header("Origin", "https://carhub.example")
+                .header("X-Forwarded-Proto", "https")
+                .header("X-Forwarded-Host", "carhub.example")
+                .header("X-Forwarded-Port", "443"))
+                .andExpect(status().isOk());
+    }
 }
