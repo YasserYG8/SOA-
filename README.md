@@ -1,4 +1,38 @@
 # CarHub — Mini Projet Fullstack
+
+[![CI](https://github.com/YasserYG8/SOA-/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/YasserYG8/SOA-/actions/workflows/ci.yml)
+[![Release](https://github.com/YasserYG8/SOA-/actions/workflows/release.yml/badge.svg)](https://github.com/YasserYG8/SOA-/actions/workflows/release.yml)
+
+## DevOps project (end-of-module)
+
+Start the whole stack in **one command** (Docker required), then open http://localhost:8080:
+
+```bash
+docker compose up -d --build --wait
+```
+
+| Document | Content |
+| :--- | :--- |
+| [docs/project-sheet.md](docs/project-sheet.md) | **One-page sheet**: architecture, version in service, rollback procedure, pipeline runs |
+| [docs/incidents.md](docs/incidents.md) | Incident reports, including the v1.1.0 rollback |
+| [docs/oral-exam-qa.md](docs/oral-exam-qa.md) | Likely oral-exam questions with answers |
+
+| Grading point | Where |
+| :--- | :--- |
+| 1. Clean Git | One branch + pull request per change, `main` protected by a ruleset (11 required checks) |
+| 2. Script | `scripts/check-project.sh` (exit 0 or 1), also the first CI job |
+| 3. Docker | `cars_proj/`, `users_proj/`, `cars-frontend/`: `Dockerfile` + `.dockerignore`, non-root, `HEALTHCHECK` |
+| 4. Compose | `compose.yaml`: MySQL private with a volume, services by name, start gated by health |
+| 5. CI | `.github/workflows/ci.yml`: on every pull request, tests → images (`needs`), JUnit reports as artifacts |
+| 6. Release | `git tag vX.Y.Z` → `.github/workflows/release.yml`: images published once to ghcr.io, deployed to staging, health-checked |
+| 7. Rollback | `scripts/rollback.sh`; proven by the v1.1.0 release (see the sheet) |
+| Bonus | `main` protection · automatic deployment on tag · matrix Java 21/23 + Node 20/22 |
+| Extra | Monitoring: `docker compose --profile monitoring up -d` → Grafana http://localhost:3000, Prometheus http://localhost:9090 |
+
+Staging by hand: `./scripts/deploy.sh v1.0.0` (port 8090), `./scripts/rollback.sh`.
+
+---
+
 ### Architecture : Spring Boot 3 + Angular 20 + Tailwind CSS + MySQL Docker + JWT
 
 Ce projet a été développé dans le cadre du cours **"Développez Full Stack avec Spring Boot 3 et Angular" (Sections 2 à 23)**.
