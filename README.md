@@ -13,6 +13,7 @@ docker compose up -d --build --wait
 
 | Document | Content |
 | :--- | :--- |
+| [docs/architecture.md](docs/architecture.md) | **How everything works**, step by step, with diagrams |
 | [docs/project-sheet.md](docs/project-sheet.md) | **One-page sheet**: architecture, version in service, rollback procedure, pipeline runs |
 | [docs/incidents.md](docs/incidents.md) | Incident reports, including the v1.1.0 rollback |
 | [docs/oral-exam-qa.md](docs/oral-exam-qa.md) | Likely oral-exam questions with answers |
