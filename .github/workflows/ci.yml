@@ -59,6 +59,10 @@ jobs:
       # mvnw is not marked executable in Git, so run it with sh.
       - name: Run the tests
         run: sh mvnw -B -ntp test
+        env:
+          # The service container above has only root, without a password.
+          SPRING_DATASOURCE_USERNAME: root
+          SPRING_DATASOURCE_PASSWORD: ''
       # if: always() keeps the report when the tests fail: that is when it is needed most.
       - name: Keep the test report
         if: always()
@@ -126,3 +130,40 @@ jobs:
           user=$(docker run --rm --entrypoint id ${{ matrix.image }}:ci-${{ github.sha }} -u)
           echo "uid in the container: $user"
           test "$user" != "0"
+
+  # End-to-end check: the real Compose stack starts healthy, and a user can log in and read
+  # the cars through the gateway, exactly as a browser does.
+  compose-smoke:
+    needs: docker-build
+    runs-on: ubuntu-latest
+    env:
+      IMAGE_TAG: ci-${{ github.sha }}
+    steps:
+      - uses: actions/checkout@v5
+      - name: Start the stack and wait until every service is healthy
+        run: docker compose up -d --build --wait --wait-timeout 300
+      - name: Health through the gateway
+        run: |
+          ./scripts/wait-healthy.sh http://localhost:8080/health/cars 12 5
+          ./scripts/wait-healthy.sh http://localhost:8080/health/users 12 5
+      - name: Log in and read the cars through the gateway
+        run: |
+          token=$(curl -fsS -D - -o /dev/null -H 'Content-Type: application/json' \
+            -d '{"username":"admin","password":"admin123"}' http://localhost:8080/auth/login \
+            | tr -d '\r' | sed -n 's/^[Aa]uthorization: //p')
+          test -n "$token" || { echo "no token returned" >&2; exit 1; }
+          cars=$(curl -fsS -H "Authorization: Bearer $token" http://localhost:8080/api/all)
+          echo "$cars" | grep -q '"idCar"' || { echo "no car in: $cars" >&2; exit 1; }
+          echo "login and car list OK"
+      - name: The database port is not published
+        run: |
+          if timeout 3 bash -c '</dev/tcp/127.0.0.1/3306' 2>/dev/null; then
+            echo "port 3306 is reachable from the host" >&2; exit 1
+          fi
+          echo "3306 closed, as expected"
+      - name: Logs of every service (kept when a step fails)
+        if: always()
+        run: docker compose ps -a && docker compose logs --tail=80
+      - name: Stop the stack
+        if: always()
+        run: docker compose down -v

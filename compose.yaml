@@ -1,0 +1,123 @@
+# CarHub: the whole stack in one command, from the repository root.
+#
+#   docker compose up -d --build --wait      build, start, and wait until every service is healthy
+#   open http://localhost:8080
+#
+# Only the gateway publishes a port. The APIs and MySQL live on the private Compose network,
+# where each one is reached by its service name (Workshop 4).
+#
+#   browser ──▶ frontend :8080 (nginx) ──┬─▶ cars-api  :8082 ──┐
+#                                        └─▶ users-api :8081 ──┴─▶ mysql :3306 ──▶ volume mysql_data
+#
+# Passwords: the defaults below are for this computer only and are public on GitHub.
+# Set real values in .env (see .env.example) for any machine other people can reach.
+name: carhub
+
+services:
+  mysql:
+    image: mysql:8.4
+    restart: unless-stopped
+    environment:
+      # Read only when the volume is empty (first start). Changing them later has no effect:
+      # see "password authentication failed" in Workshop 4.
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-carhub-dev-root}
+      MYSQL_USER: ${DB_USERNAME:-carhub}
+      MYSQL_PASSWORD: ${DB_PASSWORD:-carhub-dev-password}
+    configs:
+      - source: init_sql
+        target: /docker-entrypoint-initdb.d/init.sql
+    volumes:
+      - mysql_data:/var/lib/mysql
+    # No "ports:": MySQL is not reachable from the host, only from the APIs.
+    healthcheck:
+      # During the first start, MySQL runs a temporary server without TCP, so this check only
+      # passes once the real server accepts connections.
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 --silent"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+      start_period: 20s
+
+  cars-api:
+    build: ./cars_proj
+    # Explicit tag: IMAGE_TAG=1.2.0 docker compose build gives carhub-cars-api:1.2.0.
+    image: carhub-cars-api:${IMAGE_TAG:-dev}
+    restart: unless-stopped
+    environment:
+      # "mysql" is the service name above: on the Compose network it is a host name.
+      # localhost here would mean the cars-api container itself.
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/cars_db?useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true
+      SPRING_DATASOURCE_USERNAME: ${DB_USERNAME:-carhub}
+      SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD:-carhub-dev-password}
+      JWT_SECRET: ${JWT_SECRET:-carhub-local-development-only-secret-key}
+      SPRING_JPA_SHOW_SQL: "false"
+    depends_on:
+      # Wait until MySQL answers, not only until its container exists (Workshop 4, step 4).
+      mysql:
+        condition: service_healthy
+    deploy:
+      resources:
+        limits:
+          memory: 512m
+
+  users-api:
+    build: ./users_proj
+    image: carhub-users-api:${IMAGE_TAG:-dev}
+    restart: unless-stopped
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/users_db?useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true
+      SPRING_DATASOURCE_USERNAME: ${DB_USERNAME:-carhub}
+      SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD:-carhub-dev-password}
+      JWT_SECRET: ${JWT_SECRET:-carhub-local-development-only-secret-key}
+      # Empty: verification codes are printed in this service's log instead of being emailed.
+      MAIL_USERNAME: ${MAIL_USERNAME:-}
+      MAIL_PASSWORD: ${MAIL_PASSWORD:-}
+    depends_on:
+      mysql:
+        condition: service_healthy
+    deploy:
+      resources:
+        limits:
+          memory: 512m
+
+  frontend:
+    build: ./cars-frontend
+    image: carhub-frontend:${IMAGE_TAG:-dev}
+    restart: unless-stopped
+    ports:
+      - "${HTTP_PORT:-8080}:8080"
+    environment:
+      CARS_API_URL: http://cars-api:8082
+      USERS_API_URL: http://users-api:8081
+    # The gateway opens only when both APIs really work.
+    depends_on:
+      cars-api:
+        condition: service_healthy
+      users-api:
+        condition: service_healthy
+
+  # Database admin page, only on demand: docker compose --profile debug up -d
+  phpmyadmin:
+    image: phpmyadmin:5.2
+    profiles: [debug]
+    environment:
+      PMA_HOST: mysql
+    ports:
+      - "${PMA_PORT:-8081}:80"
+    depends_on:
+      mysql:
+        condition: service_healthy
+
+configs:
+  init_sql:
+    # Runs once, on the first start: MYSQL_USER only gets one database, CarHub has two.
+    content: |
+      CREATE DATABASE IF NOT EXISTS cars_db;
+      CREATE DATABASE IF NOT EXISTS users_db;
+      GRANT ALL PRIVILEGES ON cars_db.* TO '${DB_USERNAME:-carhub}'@'%';
+      GRANT ALL PRIVILEGES ON users_db.* TO '${DB_USERNAME:-carhub}'@'%';
+      FLUSH PRIVILEGES;
+
+volumes:
+  # Named volume: it survives "docker compose down". Only "down -v" deletes it.
+  mysql_data:
