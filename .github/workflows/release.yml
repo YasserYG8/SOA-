@@ -1,0 +1,114 @@
+# Release: runs when a version tag vX.Y.Z is pushed (git tag -a v1.0.0 -m "..." && git push origin v1.0.0).
+#
+#   publish ──needs──▶ deploy-staging
+#
+# publish:        builds each image ONCE from the tagged commit and pushes it to ghcr.io with the
+#                 version as its tag. An existing version is never rebuilt or overwritten: a bad
+#                 release is fixed by a new version, not by changing an old one (Workshop 5).
+# deploy-staging: the bonus "automatic deployment on tag". It starts staging with the PUBLISHED
+#                 images (no build), checks health, and rolls back to the previous version by
+#                 itself when the new one is unhealthy. The job then stays red, as a warning.
+name: Release
+
+on:
+  push:
+    tags: ['v*.*.*']
+
+permissions:
+  contents: read
+  packages: write
+
+# Never two releases at the same time.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: publish ${{ matrix.image }}
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        include:
+          - image: carhub-cars-api
+            context: cars_proj
+          - image: carhub-users-api
+            context: users_proj
+          - image: carhub-frontend
+            context: cars-frontend
+    steps:
+      - uses: actions/checkout@v5
+      - name: Image name (ghcr.io needs a lowercase owner)
+        run: echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/${{ matrix.image }}:${GITHUB_REF_NAME}" >> "$GITHUB_ENV"
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Refuse to overwrite a published version
+        run: |
+          if docker manifest inspect "$IMAGE" >/dev/null 2>&1; then
+            echo "$IMAGE already exists. Publish a new version instead of changing this one." >&2
+            exit 1
+          fi
+      - uses: docker/setup-buildx-action@v3
+      - name: Build once and push
+        uses: docker/build-push-action@v6
+        with:
+          context: ${{ matrix.context }}
+          push: true
+          tags: ${{ env.IMAGE }}
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.version=${{ github.ref_name }}
+          cache-from: type=gha,scope=${{ matrix.image }}
+
+  deploy-staging:
+    needs: publish
+    runs-on: ubuntu-latest
+    # Shows the deployment on the repository page (Deployments > staging).
+    environment: staging
+    env:
+      COMPOSE_PROFILES: monitoring
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0   # all tags, to find the previous version
+      - name: Image owner (lowercase)
+        run: echo "GHCR_OWNER=${GITHUB_REPOSITORY_OWNER,,}" >> "$GITHUB_ENV"
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Find the previous version
+        run: |
+          previous=$(git describe --tags --abbrev=0 --match 'v*.*.*' "${GITHUB_REF_NAME}^" 2>/dev/null || true)
+          echo "previous version: ${previous:-none}"
+          echo "PREVIOUS=$previous" >> "$GITHUB_ENV"
+      # This runner is new and empty: put the previous version in service first, as a real
+      # staging server would already be running it.
+      - name: Staging runs the previous version
+        if: env.PREVIOUS != ''
+        run: ./scripts/deploy.sh "$PREVIOUS"
+      - name: Deploy ${{ github.ref_name }}, roll back if unhealthy
+        run: AUTO_ROLLBACK=1 ./scripts/deploy.sh "$GITHUB_REF_NAME"
+      - name: Log in and read the cars through the gateway
+        run: |
+          port=$(sed -n 's/^HTTP_PORT=//p' .env.staging)
+          token=$(curl -fsS -D - -o /dev/null -H 'Content-Type: application/json' \
+            -d '{"username":"admin","password":"admin123"}' "http://localhost:$port/auth/login" \
+            | tr -d '\r' | sed -n 's/^[Aa]uthorization: //p')
+          curl -fsS -H "Authorization: Bearer $token" "http://localhost:$port/api/all" | grep -q '"idCar"'
+          echo "$GITHUB_REF_NAME answers on staging"
+      - name: Keep the deployment history
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: deployment-history-${{ github.ref_name }}
+          path: |
+            .deploy/history
+            .env.deploy
+          include-hidden-files: true
+          if-no-files-found: warn
