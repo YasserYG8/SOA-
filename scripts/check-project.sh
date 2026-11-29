@@ -22,7 +22,7 @@ required=(
   compose.yaml compose.dev.yaml compose.staging.yaml
   .github/workflows/ci.yml .github/workflows/release.yml
   cars_proj/pom.xml users_proj/pom.xml cars-frontend/package.json cars-frontend/package-lock.json
-  scripts/check-project.sh scripts/wait-healthy.sh scripts/deploy.sh scripts/rollback.sh
+  scripts/check-project.sh scripts/wait-healthy.sh scripts/deploy.sh scripts/rollback.sh scripts/traffic.sh
   cars_proj/Dockerfile cars_proj/.dockerignore
   users_proj/Dockerfile users_proj/.dockerignore
   cars-frontend/Dockerfile cars-frontend/.dockerignore cars-frontend/nginx/default.conf.template

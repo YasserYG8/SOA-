@@ -31,6 +31,8 @@ docker compose up -d --build --wait
 
 Staging by hand: `./scripts/deploy.sh v1.0.0` (port 8090), `./scripts/rollback.sh`.
 
+Test traffic for the Grafana dashboard: `./scripts/traffic.sh` (logged-in requests, 120 s), `./scripts/traffic.sh refused 60` (requests without a token), `./scripts/traffic.sh mixed 90`. It prints how many answers of each status it got and returns 1 if any was unexpected.
+
 ---
 
 ### Architecture : Spring Boot 3 + Angular 20 + Tailwind CSS + MySQL Docker + JWT
