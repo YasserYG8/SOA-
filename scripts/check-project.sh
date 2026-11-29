@@ -18,10 +18,11 @@ echo "[CHECK] CarHub"
 
 # 1. The files the project cannot work without.
 required=(
-  README.md .gitignore .gitattributes .env.example compose.yaml compose.dev.yaml
-  .github/workflows/ci.yml
+  README.md .gitignore .gitattributes .env.example .env.staging.example
+  compose.yaml compose.dev.yaml compose.staging.yaml
+  .github/workflows/ci.yml .github/workflows/release.yml
   cars_proj/pom.xml users_proj/pom.xml cars-frontend/package.json cars-frontend/package-lock.json
-  scripts/check-project.sh scripts/wait-healthy.sh
+  scripts/check-project.sh scripts/wait-healthy.sh scripts/deploy.sh scripts/rollback.sh
   cars_proj/Dockerfile cars_proj/.dockerignore
   users_proj/Dockerfile users_proj/.dockerignore
   cars-frontend/Dockerfile cars-frontend/.dockerignore cars-frontend/nginx/default.conf.template
@@ -42,12 +43,14 @@ else
 fi
 
 # 3. The template must stay a template: every secret line is empty.
-filled=$(grep -E '^(JWT_SECRET|MAIL_PASSWORD|DB_PASSWORD|MYSQL_ROOT_PASSWORD|GRAFANA_ADMIN_PASSWORD)=.+' .env.example || true)
-if [[ -n "$filled" ]]; then
-  fail ".env.example contains a value: $filled"
-else
-  ok ".env.example has no secret value"
-fi
+for template in .env.example .env.staging.example; do
+  filled=$(grep -E '^(JWT_SECRET|MAIL_PASSWORD|DB_PASSWORD|MYSQL_ROOT_PASSWORD|GRAFANA_ADMIN_PASSWORD)=.+' "$template" || true)
+  if [[ -n "$filled" ]]; then
+    fail "$template contains a value: $filled"
+  else
+    ok "$template has no secret value"
+  fi
+done
 
 # 4. Scripts must be executable and use LF line endings, or Linux cannot run them.
 while IFS= read -r script; do
@@ -84,6 +87,12 @@ if command -v docker >/dev/null 2>&1 && docker compose version >/dev/null 2>&1; 
     ok "docker compose config"
   else
     fail "docker compose config reports an error (run it to see the message)"
+  fi
+  # Staging requires real values: check the file with placeholders.
+  if IMAGE_TAG=v0.0.0 DB_PASSWORD=x MYSQL_ROOT_PASSWORD=x JWT_SECRET=x      docker compose -f compose.yaml -f compose.staging.yaml --profile monitoring config --quiet 2>/dev/null; then
+    ok "docker compose config (staging)"
+  else
+    fail "staging compose config reports an error"
   fi
 else
   skip "docker compose not installed"
