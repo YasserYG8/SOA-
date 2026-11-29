@@ -24,6 +24,9 @@ public class SecurityConfig {
     @Value("${jwt.secret}")
     private String secret;
 
+    @Value("${app.cors.allowed-origins}")
+    private List<String> allowedOrigins;
+
     @Bean
     public SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
         http
@@ -34,6 +37,8 @@ public class SecurityConfig {
                 .exceptionHandling(e -> e.authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/error").permitAll()
+                        // Docker, Compose and the pipeline check this without a token.
+                        .requestMatchers(HttpMethod.GET, "/health").permitAll()
                         // Reading is open to both roles.
                         .requestMatchers(HttpMethod.GET, "/api/*", "/api/brands/**", "/api/carsbrand/**",
                                 "/api/carsbymodel/**", "/brand/**").hasAnyAuthority("ADMIN", "USER")
@@ -49,7 +54,7 @@ public class SecurityConfig {
 
     private CorsConfigurationSource corsConfigurationSource() {
         CorsConfiguration config = new CorsConfiguration();
-        config.setAllowedOrigins(List.of("http://localhost:4200"));
+        config.setAllowedOrigins(allowedOrigins);
         config.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "OPTIONS"));
         config.setAllowedHeaders(List.of("*"));
         config.setExposedHeaders(List.of("Authorization"));

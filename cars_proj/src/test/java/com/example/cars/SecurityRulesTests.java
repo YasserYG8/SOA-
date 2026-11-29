@@ -6,6 +6,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.util.Date;
@@ -118,5 +119,24 @@ class SecurityRulesTests {
         mvc.perform(options("/api/1").header("Origin", "http://evil.example")
                 .header("Access-Control-Request-Method", "DELETE"))
                 .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void healthIsPublicAndUp() throws Exception {
+        mvc.perform(get("/health"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("UP"));
+    }
+
+    // Behind the nginx gateway, the page and the API share one public address. The browser still
+    // sends an Origin header, and Spring must not mistake it for a cross-origin call.
+    @Test
+    void sameOriginBehindTheGatewayIsAllowed() throws Exception {
+        mvc.perform(get("/api/all").header("Authorization", user())
+                .header("Origin", "https://carhub.example")
+                .header("X-Forwarded-Proto", "https")
+                .header("X-Forwarded-Host", "carhub.example")
+                .header("X-Forwarded-Port", "443"))
+                .andExpect(status().isOk());
     }
 }
