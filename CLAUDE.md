@@ -40,6 +40,8 @@ docker compose -f compose.yaml -f compose.dev.yaml up -d mysql    # MySQL on loc
 
 CI (`.github/workflows/ci.yml`) runs on every pull request and push to `main`: `check-project` → `test-api` (both APIs, Java 21 and 23, MySQL service) and `build-frontend` (Node 20 and 22) → `docker-build` (3 images, non-root check) → `compose-smoke` (full stack plus the monitoring profile: promtool check, login and car list through the gateway, port 3306 closed, `/prometheus` not exposed, every Prometheus target up, Grafana data source and dashboard present).
 
+**Releases** (`.github/workflows/release.yml`) run on a `vX.Y.Z` tag: `publish` builds each image once and pushes `ghcr.io/yasseryg8/carhub-*:vX.Y.Z` (it refuses to overwrite an existing version), then `deploy-staging` puts the previous tag in service, deploys the new one with `AUTO_ROLLBACK=1`, and logs in through the gateway. Staging is `compose.yaml` + `compose.staging.yaml` (GHCR images, `build: !reset`, required passwords) as project `carhub-staging` on port 8090; `scripts/deploy.sh vX.Y.Z` and `scripts/rollback.sh [vX.Y.Z]` drive it and keep `.env.staging` (random secrets, created on first deploy), `.env.deploy` (version in service) and `.deploy/history`, all ignored by Git. `v1.0.0` is the good release; `v1.1.0` is broken on purpose (cars API on port 8083) for the rollback demo and is not on `main`. Deliverables for the course are in `docs/` (project sheet, incidents, oral-exam Q&A).
+
 Each backend, from its own folder (`sh mvnw` on Linux/Mac, since `mvnw` is not marked executable):
 
 ```bash
